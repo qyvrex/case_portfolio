@@ -1,0 +1,58 @@
+# Бот-портфолио (и шаблон для будущих ботов)
+
+Telegram-бот-визитка на **Python 3.11+ и aiogram 3**: обо мне, проекты, навыки, контакты и кнопка «Написать мне», которая пересылает сообщения владельцу. Все тексты лежат в `content.yaml`, поэтому для изменения контента код трогать не нужно.
+
+## Быстрый старт (macOS)
+
+Самый короткий путь: в Терминале `cd ~/Documents/portfolio-bot && bash run.sh`. Первый запуск создаст `.env`: впиши туда токен и запусти команду снова. Нужен Python 3.11+ (`python3 --version`; если старее, поставь с python.org или `brew install python`).
+
+Вручную:
+
+
+1. Создай бота у [@BotFather](https://t.me/BotFather) (`/newbot`) и получи токен.
+2. Установи зависимости:
+   ```bash
+   python -m venv .venv
+   source .venv/bin/activate        # Windows: .venv\Scripts\activate
+   pip install -r requirements.txt
+   ```
+3. Скопируй `.env.example` в `.env` и впиши `BOT_TOKEN`. Чтобы получать сообщения из «Написать мне», впиши свой `ADMIN_ID` (узнать можно у [@userinfobot](https://t.me/userinfobot)).
+4. Замени заглушки `[...]` в `content.yaml` на свои данные.
+5. Запусти: `python -m bot`
+
+Через Docker: `docker build -t portfolio-bot . && docker run --env-file .env portfolio-bot`
+
+> `.env` уже в `.gitignore`. Никогда не коммить токен.
+
+## Структура
+
+```
+bot/
+  __main__.py      точка входа: настройки, Bot, Dispatcher, роутеры
+  config.py        настройки из .env (pydantic-settings)
+  content.py       загрузка content.yaml в dataclass'ы
+  keyboards.py     инлайн-клавиатуры и CallbackData
+  handlers/
+    __init__.py    список ROUTERS: здесь подключаются модули
+    start.py       /start
+    navigation.py  меню -> раздел -> элемент (строится из YAML)
+    contact.py     «Написать мне» (FSM + пересылка админу)
+content.yaml       все тексты и кнопки
+```
+
+`settings` и `content` передаются в `Dispatcher(...)` и автоматически приходят в любой хендлер как аргументы, если указать их в сигнатуре.
+
+## Как использовать как шаблон
+
+**Поменять контент:** только `content.yaml`. Новый раздел = новый блок в `sections` (`id`, `button`, `text`, опционально `items` с подробными карточками и `links` с кнопками-ссылками). Он сам появится в главном меню.
+
+**Добавить новую функцию** (например, заказ, опрос, оплату):
+1. Создай `bot/handlers/my_feature.py` с `router = Router(name="my_feature")` и хендлерами.
+2. Добавь `my_feature.router` в `ROUTERS` в `bot/handlers/__init__.py`.
+3. Новые настройки добавь полем в `Settings` (`config.py`) и в `.env.example`.
+
+**Новый бот с нуля:** скопируй папку, удали ненужные хендлеры (например, `navigation.py`, если меню не нужно), оставь `config.py`, `__main__.py` и структуру `handlers/`.
+
+## Хостинг
+
+Бот работает через long polling, поэтому ему не нужен домен или HTTPS. Подойдёт любой VPS, свой компьютер или платформа, которая умеет запускать Docker-контейнер или Python-процесс (например, Railway, Fly.io, Render background worker).
