@@ -1,6 +1,6 @@
 """Инлайн-клавиатуры. Callback data делаем через CallbackData-фабрики, чтобы не путаться в строках."""
 from aiogram.filters.callback_data import CallbackData
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from bot.content import Content, Section
@@ -12,15 +12,21 @@ class Nav(CallbackData, prefix="nav"):
 
 
 CONTACT_CB = "contact"
+MENU_COLUMNS = 2
+
+
+def _contact_row(text: str) -> InlineKeyboardButton:
+    return InlineKeyboardButton(text=text, callback_data=CONTACT_CB)
 
 
 def main_menu(content: Content) -> InlineKeyboardMarkup:
+    """Разделы сеткой по 2, кнопка «Написать мне» отдельной широкой строкой."""
     kb = InlineKeyboardBuilder()
     for s in content.sections:
         kb.button(text=s.button, callback_data=Nav(section=s.id))
+    kb.adjust(MENU_COLUMNS)
     if content.contact_button:
-        kb.button(text=content.contact_button, callback_data=CONTACT_CB)
-    kb.adjust(2)
+        kb.row(_contact_row(content.contact_button))
     return kb.as_markup()
 
 
@@ -30,17 +36,18 @@ def section_menu(content: Content, section: Section) -> InlineKeyboardMarkup:
         kb.button(text=item.title, callback_data=Nav(section=section.id, item=item.id))
     for link in section.links:
         kb.button(text=link.title, url=link.url)
-    kb.button(text=content.back_button, callback_data=Nav())
     kb.adjust(1)
+    kb.row(InlineKeyboardButton(text=content.back_button, callback_data=Nav().pack()))
     return kb.as_markup()
 
 
 def item_menu(content: Content, section: Section, url: str | None, url_title: str) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if url:
-        kb.button(text=url_title, url=url)
-    kb.button(text=content.back_button, callback_data=Nav(section=section.id))
-    kb.adjust(1)
+        kb.row(InlineKeyboardButton(text=url_title, url=url))
+    if content.item_contact_button:
+        kb.row(_contact_row(content.item_contact_button))
+    kb.row(InlineKeyboardButton(text=content.back_button, callback_data=Nav(section=section.id).pack()))
     return kb.as_markup()
 
 

@@ -32,19 +32,26 @@ bot/
   config.py        настройки из .env (pydantic-settings)
   content.py       загрузка content.yaml в dataclass'ы
   keyboards.py     инлайн-клавиатуры и CallbackData
+  screen.py        показ экранов: баннер с подписью или текст
   handlers/
     __init__.py    список ROUTERS: здесь подключаются модули
     start.py       /start
     navigation.py  меню -> раздел -> элемент (строится из YAML)
     contact.py     «Написать мне» (FSM + пересылка админу)
 content.yaml       все тексты и кнопки
+assets/banner.png  баннер над каждым экраном
+tests/             проверки без Telegram (pytest)
 ```
+
+Тесты: `pip install -r requirements-dev.txt && python -m pytest`
 
 `settings` и `content` передаются в `Dispatcher(...)` и автоматически приходят в любой хендлер как аргументы, если указать их в сигнатуре.
 
 ## Как использовать как шаблон
 
 **Поменять контент:** только `content.yaml`. Новый раздел = новый блок в `sections` (`id`, `button`, `text`, опционально `items` с подробными карточками и `links` с кнопками-ссылками). Он сам появится в главном меню.
+
+**Внешний вид:** `banner` — картинка над каждым экраном (убери строку, и бот станет текстовым; с баннером тексты не длиннее 1024 символов, бот проверит это при запуске). `description` и `short_description` — описание в профиле бота, ставится автоматически при запуске. `ui.item_contact_button` — кнопка «Хочу такой же» в карточках.
 
 **Добавить новую функцию** (например, заказ, опрос, оплату):
 1. Создай `bot/handlers/my_feature.py` с `router = Router(name="my_feature")` и хендлерами.
