@@ -122,6 +122,17 @@ sections:
           <code>Python</code> · <code>aiogram 3</code> · <code>pydantic</code> · <code>Docker</code>
         url: "https://github.com/qyvrex/case_portfolio"
         url_title: "⭐ Код на GitHub"
+      - id: site
+        title: "🌐 Сайт-портфолио"
+        text: |
+          Лендинг с услугами, проектами и кнопкой «Написать», которая ведёт в этого бота.
+
+          <blockquote>• адаптивная вёрстка под телефон и компьютер
+          • плавные анимации с учётом настроек доступности
+          • хостинг на GitHub Pages</blockquote>
+          <code>HTML</code> · <code>CSS</code> · <code>JavaScript</code>
+        url: "https://qyvrex.github.io"
+        url_title: "🌐 Открыть сайт"
 
   - id: contacts
     button: "📬 Контакты"
@@ -130,7 +141,9 @@ sections:
 
       Быстрее всего: кнопка <b>«✉️ Написать мне»</b> в главном меню, сообщение придёт мне сразу.
 
-      Код моих проектов на GitHub 👇
+      Мой сайт и код проектов на GitHub 👇
     links:
+      - title: "🌐 Сайт-портфолио"
+        url: "https://qyvrex.github.io"
       - title: "🐙 GitHub"
         url: "https://github.com/qyvrex"
