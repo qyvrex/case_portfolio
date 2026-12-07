@@ -63,3 +63,17 @@ tests/             проверки без Telegram (pytest)
 ## Хостинг
 
 Бот работает через long polling, поэтому ему не нужен домен или HTTPS. Подойдёт любой VPS, свой компьютер или платформа, которая умеет запускать Docker-контейнер или Python-процесс (например, Railway, Fly.io, Render background worker).
+
+### Установка на VPS (Ubuntu/Debian)
+
+```bash
+ssh root@IP_СЕРВЕРА
+git clone https://github.com/qyvrex/case_portfolio.git /opt/portfolio-bot
+bash /opt/portfolio-bot/deploy/install.sh   # создаст .env
+nano /opt/portfolio-bot/.env                # впиши BOT_TOKEN и ADMIN_ID
+bash /opt/portfolio-bot/deploy/install.sh   # соберёт и запустит контейнер
+```
+
+Бот работает в Docker с `--restart unless-stopped`, поэтому сам поднимается после перезагрузки сервера. Обновить после `git push`: снова `bash /opt/portfolio-bot/deploy/install.sh`. Логи: `docker logs -f portfolio-bot`.
+
+> Пока бот запущен на сервере, не запускай его локально: Telegram пускает только один экземпляр (ошибка `TelegramConflictError`).
