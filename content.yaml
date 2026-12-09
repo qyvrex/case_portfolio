@@ -123,6 +123,7 @@ sections:
           • админка: записи на день и неделю, статистика, рассылка
           • лендинг с демо записи прямо на странице</blockquote>
           Админку можно открыть самому: команда /admin в боте.
+          📖 <a href="https://qyvrex.github.io/cases/barber/">Подробный кейс со скринами</a>
 
           <code>Python</code> · <code>aiogram 3</code> · <code>Mini App</code> · <code>SQLite</code> · <code>Docker</code>
         url: "https://t.me/qqcrlv_bot"
