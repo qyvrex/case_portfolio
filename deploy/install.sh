@@ -18,7 +18,11 @@ fi
 command -v git >/dev/null 2>&1 || apt-get install -y -q git
 
 if [ -d "$APP_DIR/.git" ]; then
-  git -C "$APP_DIR" pull --ff-only
+  if [ -z "${INSTALL_UPDATED:-}" ]; then
+    git -C "$APP_DIR" pull --ff-only
+    # pull мог поменять этот самый скрипт: перезапускаемся, чтобы выполнить уже новую версию
+    INSTALL_UPDATED=1 exec bash "$APP_DIR/deploy/install.sh" "$@"
+  fi
 else
   git clone "$REPO_URL" "$APP_DIR"
 fi
