@@ -114,18 +114,19 @@ sections:
       Выбери проект, чтобы узнать подробнее:
     items:
       - id: barber
-        title: "💈 Запись в барбершоп + Mini App"
+        title: "💈 Запись в барбершоп: бот + сайт"
         text: |
           Бот записи для барбершопа: демо, но всё работает по-настоящему.
 
           <blockquote>• запись через Mini App: услуга → мастер → свободное время
           • напоминания за сутки и за 2 часа, отмена в один тап
           • админка: записи на день и неделю, статистика, рассылка
-          • лендинг с демо записи прямо на странице</blockquote>
+          • запись на сайте без Telegram: общее расписание с ботом, без двойных записей</blockquote>
           Админку можно открыть самому: команда /admin в боте.
+          🌐 <a href="https://qyvrex.github.io/barber/#book">Записаться на сайте</a>
           📖 <a href="https://qyvrex.github.io/cases/barber/">Подробный кейс со скринами</a>
 
-          <code>Python</code> · <code>aiogram 3</code> · <code>Mini App</code> · <code>SQLite</code> · <code>Docker</code>
+          <code>Python</code> · <code>aiogram 3</code> · <code>Mini App</code> · <code>aiohttp</code> · <code>SQLite</code> · <code>Docker</code>
         url: "https://t.me/qqcrlv_bot"
         url_title: "💈 Открыть бота"
       - id: bot
