@@ -53,10 +53,19 @@ def test_every_screen_fits_caption_and_has_valid_html(name, text):
     assert not checker.stack, f"{name}: не закрыты теги {checker.stack}"
 
 
-def test_main_menu_is_two_columns_with_wide_contact_row():
+def test_main_menu_is_two_columns_with_wide_contact_row_and_documents():
     rows = main_menu(CONTENT).inline_keyboard
-    assert [len(r) for r in rows[:-1]] == [2, 2]
-    assert len(rows[-1]) == 1 and rows[-1][0].callback_data == CONTACT_CB
+    assert [len(r) for r in rows[:2]] == [2, 2]
+    assert len(rows[2]) == 1 and rows[2][0].callback_data == CONTACT_CB
+    # Platega требует, чтобы документы были доступны в боте отдельными кнопками
+    doc_urls = {b.url for b in rows[3]}
+    assert doc_urls == {"https://qyvrex.github.io/terms/", "https://qyvrex.github.io/privacy/"}
+
+
+def test_services_show_prices():
+    services = CONTENT.section("services")
+    assert services is not None
+    assert all("₽" in item.text for item in services.items)
 
 
 def test_item_card_offers_contact_button():

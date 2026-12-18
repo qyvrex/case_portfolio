@@ -20,13 +20,15 @@ def _contact_row(text: str) -> InlineKeyboardButton:
 
 
 def main_menu(content: Content) -> InlineKeyboardMarkup:
-    """Разделы сеткой по 2, кнопка «Написать мне» отдельной широкой строкой."""
+    """Разделы сеткой по 2, «Написать мне» отдельной широкой строкой, под ней ссылки на документы."""
     kb = InlineKeyboardBuilder()
     for s in content.sections:
         kb.button(text=s.button, callback_data=Nav(section=s.id))
     kb.adjust(MENU_COLUMNS)
     if content.contact_button:
         kb.row(_contact_row(content.contact_button))
+    if content.menu_links:
+        kb.row(*(InlineKeyboardButton(text=link.title, url=link.url) for link in content.menu_links))
     return kb.as_markup()
 
 

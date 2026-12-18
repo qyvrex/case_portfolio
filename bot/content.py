@@ -37,6 +37,8 @@ class Content:
     banner: Path | None = None
     description: str | None = None
     short_description: str | None = None
+    # кнопки-ссылки внизу главного меню (документы, поддержка): всегда на виду
+    menu_links: list[Item] = field(default_factory=list)
 
     def section(self, section_id: str) -> Section | None:
         return next((s for s in self.sections if s.id == section_id), None)
@@ -96,6 +98,7 @@ def load_content(path: Path) -> Content:
         banner=_banner(data.get("banner"), path.parent),
         description=data.get("description"),
         short_description=data.get("short_description"),
+        menu_links=_items(data.get("menu_links"), "m"),
     )
     _check_caption_lengths(content)
     return content
