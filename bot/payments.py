@@ -66,8 +66,7 @@ def invoice_card(invoice: Invoice) -> str:
             f"К оплате: <b>{money(invoice.amount, invoice.currency)}</b>")
     if invoice.is_paid:
         return f"{head}\n\n✅ Счёт оплачен. Спасибо!"
-    return (f"{head}\n\nСпособ выберете на странице оплаты: банковская карта, СБП, ЕРИП, "
-            "Белкарт или криптовалюта (что включено в кассе).")
+    return f"{head}\n\nОплата криптовалютой: валюту и сеть выберете на странице оплаты."
 
 
 def admin_created_text(invoice: Invoice) -> str:
