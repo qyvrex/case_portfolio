@@ -40,7 +40,10 @@ docker rm -f "$NAME" >/dev/null 2>&1 || true
 # --network host: боту нужен только исходящий доступ к api.telegram.org.
 # Так Docker не создаёт для него сеть и NAT-правила и не мешает VPN
 # (Amnezia/XRay), если он стоит на этом же сервере.
-docker run -d --name "$NAME" --restart unless-stopped --network host --env-file .env "$NAME" >/dev/null
+# data/ с базой счетов лежит на диске сервера, поэтому переживает пересборку контейнера
+mkdir -p "$APP_DIR/data"
+docker run -d --name "$NAME" --restart unless-stopped --network host --env-file .env \
+  -v "$APP_DIR/data:/app/data" "$NAME" >/dev/null
 sleep 3
 docker ps --filter "name=$NAME" --format "Контейнер {{.Names}}: {{.Status}}"
 echo "Логи: docker logs -f $NAME"

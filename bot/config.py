@@ -15,6 +15,20 @@ class Settings(BaseSettings):
     content_path: Path = Path("content.yaml")
     admin_id: int | None = None
     log_level: str = "INFO"
+    # SQLite со счетами. В Docker это примонтированная папка, чтобы база пережила пересборку.
+    data_dir: Path = Path("data")
+
+    # Platega: без ключей бот работает, просто команды счетов отвечают «не настроено»
+    platega_merchant_id: str | None = None
+    platega_secret: SecretStr | None = None
+    platega_api_url: str = "https://api.payplatform.cc"
+    platega_currency: str = "RUB"
+    pay_success_url: str = "https://qyvrex.github.io/pay/success/"
+    pay_fail_url: str = "https://qyvrex.github.io/pay/fail/"
+
+    @property
+    def platega_enabled(self) -> bool:
+        return bool(self.platega_merchant_id and self.platega_secret)
 
 
 def load_settings() -> Settings:

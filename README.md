@@ -38,6 +38,11 @@ bot/
     start.py       /start
     navigation.py  меню -> раздел -> элемент (строится из YAML)
     contact.py     «Написать мне» (FSM + пересылка админу)
+    payments.py    /invoice, /invoices и оплата по ссылке t.me/<бот>?start=pay_<код>
+  invoices.py      счета и платежи в SQLite (data/invoices.db)
+  platega.py       клиент Platega: создать платёж, узнать статус
+  payments.py      логика счетов: разбор команды, тексты, «оплачено»
+  payments_watch.py фоновая проверка оплат раз в 30 секунд
 content.yaml       все тексты и кнопки
 assets/banner.png  баннер над каждым экраном
 tests/             проверки без Telegram (pytest)
@@ -45,7 +50,7 @@ tests/             проверки без Telegram (pytest)
 
 Тесты: `pip install -r requirements-dev.txt && python -m pytest`
 
-`settings` и `content` передаются в `Dispatcher(...)` и автоматически приходят в любой хендлер как аргументы, если указать их в сигнатуре.
+`settings`, `content`, `invoices` и `platega` передаются в `Dispatcher(...)` и автоматически приходят в любой хендлер как аргументы, если указать их в сигнатуре.
 
 ## Как использовать как шаблон
 
@@ -60,6 +65,28 @@ tests/             проверки без Telegram (pytest)
 
 **Новый бот с нуля:** скопируй папку, удали ненужные хендлеры (например, `navigation.py`, если меню не нужно), оставь `config.py`, `__main__.py` и структуру `handlers/`.
 
+## Приём оплаты (Platega)
+
+Владелец (`ADMIN_ID`) выставляет счёт прямо в боте:
+
+```
+/invoice 15000 Предоплата за бота записи
+```
+
+Бот отвечает двумя сообщениями. Второе пересылаешь клиенту: в нём ссылка `t.me/<бот>?start=pay_<код>`.
+Клиент открывает её, жмёт «Оплатить» и попадает на форму Platega, где сам выбирает карту, СБП, ЕРИП
+или что ещё включено в кассе. Ссылка на форму живёт 15 минут; если клиент не успел, он открывает счёт
+снова и получает новую. `/invoices` показывает последние счета.
+
+Об оплате бот узнаёт сам: раз в 30 секунд спрашивает Platega о статусе неоплаченных платежей
+(`GET /transaction/{id}`). Callback-адрес и открытый порт на сервере не нужны. При оплате клиенту
+приходит «Оплата получена», владельцу «💰 Оплачен счёт» с суммой. Повторный CONFIRMED не дублирует уведомления.
+
+Настройка: впиши в `.env` `PLATEGA_MERCHANT_ID` и `PLATEGA_SECRET` из личного кабинета Platega
+(«Настройки»). Без них бот работает как раньше, а `/invoice` предупреждает, что оплата не подключена.
+Валюта счетов: `PLATEGA_CURRENCY` (по умолчанию RUB). Страницы после оплаты: `PAY_SUCCESS_URL` и `PAY_FAIL_URL`.
+Счета лежат в `data/invoices.db`; на сервере это папка `/opt/portfolio-bot/data`, она переживает пересборку.
+
 ## Хостинг
 
 Бот работает через long polling, поэтому ему не нужен домен или HTTPS. Подойдёт любой VPS, свой компьютер или платформа, которая умеет запускать Docker-контейнер или Python-процесс (например, Railway, Fly.io, Render background worker).
@@ -70,7 +97,7 @@ tests/             проверки без Telegram (pytest)
 ssh root@IP_СЕРВЕРА
 git clone https://github.com/qyvrex/case_portfolio.git /opt/portfolio-bot
 bash /opt/portfolio-bot/deploy/install.sh   # создаст .env
-nano /opt/portfolio-bot/.env                # впиши BOT_TOKEN и ADMIN_ID
+nano /opt/portfolio-bot/.env                # впиши BOT_TOKEN, ADMIN_ID и ключи Platega
 bash /opt/portfolio-bot/deploy/install.sh   # соберёт и запустит контейнер
 ```
 
