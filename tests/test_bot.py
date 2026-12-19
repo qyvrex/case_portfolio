@@ -3,11 +3,11 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
-from aiogram.types import User
 
 from bot.content import CAPTION_LIMIT, load_content
-from bot.handlers.contact import _admin_header
-from bot.keyboards import CONTACT_CB, item_menu, main_menu
+from bot.keyboards import CONTACT_CB, BriefStart, item_menu, main_menu
+from bot.orders import Order
+from bot.orders_ui import card_text
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = load_content(ROOT / "content.yaml")
@@ -68,7 +68,16 @@ def test_services_show_prices():
     assert all("₽" in item.text for item in services.items)
 
 
-def test_item_card_offers_contact_button():
+def test_item_card_starts_brief_for_this_item():
+    services = CONTENT.section("services")
+    item = services.items[0]
+    rows = item_menu(CONTENT, services, None, "", item.id).inline_keyboard
+    data = [b.callback_data for row in rows for b in row]
+    assert BriefStart(section=services.id, item=item.id).pack() in data
+    assert all(len((d or "").encode()) <= 64 for d in data)   # лимит Telegram на callback_data
+
+
+def test_item_card_without_id_falls_back_to_contact():
     services = CONTENT.section("services")
     rows = item_menu(CONTENT, services, None, "").inline_keyboard
     assert any(b.callback_data == CONTACT_CB for row in rows for b in row)
@@ -88,8 +97,11 @@ def test_load_content_rejects_text_longer_than_caption(tmp_path):
         load_content(tmp_path / "c.yaml")
 
 
-def test_admin_header_escapes_name_and_shows_username():
-    user = User(id=42, is_bot=False, first_name="<Вася>", username="vasya")
-    header = _admin_header(user)
-    assert "&lt;Вася&gt;" in header
-    assert "@vasya" in header and "<code>42</code>" in header
+def test_order_card_escapes_client_input_and_links_telegram_client():
+    order = Order(source="bot", client_name="<Вася>", client_id=42, contact="@vasya",
+                  message="<script>", id=7)
+    text = card_text(order)
+    assert "&lt;Вася&gt;" in text and "&lt;script&gt;" in text
+    assert "@vasya" in text and 'tg://user?id=42' in text and "#7" in text
+    checker = TagChecker()
+    checker.feed(text)

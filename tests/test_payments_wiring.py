@@ -1,76 +1,10 @@
 """Команды счетов через настоящий диспетчер aiogram: фильтр владельца и ссылка /start pay_<код>."""
-import asyncio
 from datetime import datetime
 from decimal import Decimal
-from pathlib import Path
 
-import pytest
-from aiogram import Bot, Dispatcher
-from aiogram.client.session.base import BaseSession
-from aiogram.methods import GetMe, SendMessage, SendPhoto, TelegramMethod
-from aiogram.types import Chat, Message, Update, User
+from aiogram.methods import SendMessage
 
-from bot.config import Settings
-from bot.content import load_content
-from bot.handlers import ROUTERS
-from bot.invoices import InvoiceStore
-
-ROOT = Path(__file__).resolve().parent.parent
-ADMIN = User(id=1, is_bot=False, first_name="Owner")
-CLIENT = User(id=42, is_bot=False, first_name="Client", username="client")
-BOT_USER = User(id=999, is_bot=True, first_name="qyvrex", username="port_qq_bot")
-
-
-class FakeSession(BaseSession):
-    """Вместо Telegram API: запоминает вызовы и отвечает правдоподобно."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.calls: list[TelegramMethod] = []
-
-    async def make_request(self, bot, method, timeout=None):
-        self.calls.append(method)
-        if isinstance(method, GetMe):
-            return BOT_USER
-        return Message(message_id=len(self.calls), date=datetime.now(),
-                       chat=Chat(id=getattr(method, "chat_id", 0), type="private"))
-
-    async def stream_content(self, *args, **kwargs):
-        yield b""
-
-    async def close(self) -> None:
-        pass
-
-    def texts(self) -> list[str]:
-        return [c.text if isinstance(c, SendMessage) else c.caption or ""
-                for c in self.calls if isinstance(c, (SendMessage, SendPhoto))]
-
-
-@pytest.fixture(scope="module")
-def dispatcher():
-    # роутеры — модульные объекты, к диспетчеру их можно подключить один раз
-    dp = Dispatcher(settings=Settings(bot_token="1:x", admin_id=ADMIN.id),  # type: ignore[arg-type]
-                    content=load_content(ROOT / "content.yaml"), platega=None)
-    dp.include_routers(*ROUTERS)
-    return dp
-
-
-@pytest.fixture
-def env(dispatcher, tmp_path):
-    store = InvoiceStore(tmp_path / "invoices.db")
-    dispatcher["invoices"] = store
-    session = FakeSession()
-    yield Bot("1:x", session=session), dispatcher, store, session
-    store.close()
-
-
-def send(env, user: User, text: str) -> FakeSession:
-    bot, dp, _, session = env
-    msg = Message(message_id=1, date=datetime.now(), chat=Chat(id=user.id, type="private"),
-                  from_user=user, text=text)
-    asyncio.run(dp.feed_update(bot, Update(update_id=1, message=msg)))
-    return session
-
+from tests.conftest import ADMIN, CLIENT, send
 
 def test_owner_creates_invoice_and_gets_forwardable_link(env):
     texts = send(env, ADMIN, "/invoice 15000 Предоплата за бота").texts()

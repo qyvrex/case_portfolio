@@ -11,6 +11,12 @@ class Nav(CallbackData, prefix="nav"):
     item: str = ""      # пусто = список раздела
 
 
+class BriefStart(CallbackData, prefix="brf"):
+    """«Хочу такой же» в карточке: запускает бриф, в заявку попадёт название карточки."""
+    section: str
+    item: str
+
+
 CONTACT_CB = "contact"
 MENU_COLUMNS = 2
 
@@ -43,12 +49,14 @@ def section_menu(content: Content, section: Section) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def item_menu(content: Content, section: Section, url: str | None, url_title: str) -> InlineKeyboardMarkup:
+def item_menu(content: Content, section: Section, url: str | None, url_title: str,
+              item_id: str = "") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     if url:
         kb.row(InlineKeyboardButton(text=url_title, url=url))
     if content.item_contact_button:
-        kb.row(_contact_row(content.item_contact_button))
+        brief = BriefStart(section=section.id, item=item_id).pack() if item_id else CONTACT_CB
+        kb.row(InlineKeyboardButton(text=content.item_contact_button, callback_data=brief))
     kb.row(InlineKeyboardButton(text=content.back_button, callback_data=Nav(section=section.id).pack()))
     return kb.as_markup()
 

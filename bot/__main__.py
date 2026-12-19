@@ -13,6 +13,7 @@ from bot.config import Settings, load_settings
 from bot.content import Content, load_content
 from bot.handlers import ROUTERS
 from bot.invoices import InvoiceStore
+from bot.orders import OrderStore
 from bot.payments_watch import watch_payments
 from bot.platega import Platega
 
@@ -21,6 +22,7 @@ log = logging.getLogger(__name__)
 
 ADMIN_COMMANDS = [
     BotCommand(command="start", description="Главное меню"),
+    BotCommand(command="orders", description="Заявки клиентов"),
     BotCommand(command="invoice", description="Выставить счёт: /invoice 15000 Описание"),
     BotCommand(command="invoices", description="Последние счета"),
 ]
@@ -49,12 +51,14 @@ async def main() -> None:
     content = load_content(settings.content_path)
 
     invoices = InvoiceStore(settings.data_dir / "invoices.db")
+    orders = OrderStore(settings.data_dir / "orders.db")
     platega = make_platega(settings)
 
     bot = Bot(settings.bot_token.get_secret_value(),
               default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     # эти объекты попадают в хендлеры как аргументы (dependency injection aiogram)
-    dp = Dispatcher(settings=settings, content=content, invoices=invoices, platega=platega)
+    dp = Dispatcher(settings=settings, content=content, invoices=invoices, orders=orders,
+                    platega=platega)
     dp.include_routers(*ROUTERS)
 
     await setup_profile(bot, content, settings)
@@ -62,7 +66,7 @@ async def main() -> None:
     watcher = asyncio.create_task(watch_payments(bot, invoices, platega, settings)) if platega else None
     runner = None
     if settings.api_port:
-        runner = await api.start(api.build_app(settings, content, bot), settings.api_host, settings.api_port)
+        runner = await api.start(api.build_app(settings, content, bot, orders), settings.api_host, settings.api_port)
     try:
         await dp.start_polling(bot)
     finally:
@@ -71,6 +75,7 @@ async def main() -> None:
         if runner:
             await runner.cleanup()
         invoices.close()
+        orders.close()
 
 
 def make_platega(settings: Settings) -> Platega | None:

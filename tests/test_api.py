@@ -1,6 +1,5 @@
 """API формы заказа: настоящий aiohttp-сервер в памяти, вместо Telegram бот-заглушка."""
 import asyncio
-import json
 from pathlib import Path
 
 import pytest
@@ -11,6 +10,8 @@ from aiohttp.test_utils import TestClient, TestServer
 from bot import api
 from bot.config import Settings
 from bot.content import load_content
+from bot.orders import OPEN_STATUSES, Order, OrderStore
+from bot.orders import SITE as SITE_SOURCE
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTENT = load_content(ROOT / "content.yaml")
@@ -29,7 +30,7 @@ class FakeBot:
         self.attempts = 0
         self.gate = gate
 
-    async def send_message(self, chat_id: int, text: str) -> None:
+    async def send_message(self, chat_id: int, text: str, **kwargs) -> None:
         self.attempts += 1
         if self.gate:
             await self.gate.wait()
@@ -49,17 +50,24 @@ def settings(admin_id: int | None = ADMIN) -> Settings:
     return Settings(bot_token="1:x", admin_id=admin_id)  # type: ignore[arg-type]
 
 
-def undelivered() -> list[dict]:
-    path = Path("data") / api.UNDELIVERED_FILE
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+def stored() -> list[Order]:
+    store = OrderStore(Path("data") / "orders.db")
+    try:
+        return store.by_status(OPEN_STATUSES)
+    finally:
+        store.close()
 
 
 def call(requests, bot: FakeBot | None = None, cfg: Settings | None = None):
     """Поднимает API, выполняет запросы через requests(client) и возвращает результат."""
     async def scenario():
-        app = api.build_app(cfg or settings(), CONTENT, bot or FakeBot())  # type: ignore[arg-type]
-        async with TestClient(TestServer(app)) as client:
-            return await requests(client)
+        orders = OrderStore(Path("data") / "orders.db")
+        app = api.build_app(cfg or settings(), CONTENT, bot or FakeBot(), orders)  # type: ignore[arg-type]
+        try:
+            async with TestClient(TestServer(app)) as client:
+                return await requests(client)
+        finally:
+            orders.close()
     return asyncio.run(scenario())
 
 
@@ -72,7 +80,7 @@ def test_order_from_site_reaches_owner_escaped():
     bot = FakeBot()
     body = {**GOOD, "name": "<b>Анна</b>"}
     status, data = call(lambda c: post(c, body), bot)
-    assert status == 202 and data == {"ok": True, "data": {"status": "accepted"}}
+    assert status == 202 and data == {"ok": True, "data": {"status": "accepted", "id": 1}}
     [(chat, text)] = bot.sent
     assert chat == ADMIN
     assert "&lt;b&gt;Анна&lt;/b&gt;" in text and "@anna" in text
@@ -150,23 +158,22 @@ def test_telegram_failure_is_retried():
     bot = FakeBot(fails=2)
     status, _ = call(lambda c: post(c, GOOD), bot)
     assert status == 202 and bot.attempts == 3 and len(bot.sent) == 1
-    assert undelivered() == []
 
 
-def test_order_is_saved_when_telegram_stays_down():
+def test_order_is_stored_even_when_telegram_stays_down():
     bot = FakeBot(fails=99)
     status, _ = call(lambda c: post(c, GOOD), bot)
     assert status == 202 and bot.attempts == 1 + len(api.RETRY_DELAYS) and bot.sent == []
-    [saved] = undelivered()
-    assert saved["name"] == "Анна" and saved["contact"] == "@anna"
-    assert "Бот для заявок и записи" in saved["service"] and saved["saved_at"]
+    [saved] = stored()
+    assert saved.source == SITE_SOURCE and saved.client_name == "Анна" and saved.contact == "@anna"
+    assert "Бот для заявок и записи" in saved.service and saved.client_id is None
 
 
-def test_order_is_saved_when_bot_stops_mid_delivery():
+def test_order_is_stored_when_bot_stops_mid_delivery():
     bot = FakeBot(gate=asyncio.Event())  # Telegram так и не ответит до остановки
     status, _ = call(lambda c: post(c, GOOD), bot)
     assert status == 202 and bot.sent == []
-    assert [o["name"] for o in undelivered()] == ["Анна"]
+    assert [o.client_name for o in stored()] == ["Анна"]
 
 
 def test_without_admin_form_reports_unavailable():

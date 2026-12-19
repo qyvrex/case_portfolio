@@ -3,12 +3,13 @@ import logging
 from datetime import datetime, timezone
 
 from aiogram import Bot, F, Router
-from aiogram.filters import Command, CommandObject, CommandStart, Filter
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.filters.callback_data import CallbackData
 from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, User
 
 from bot.config import Settings
+from bot.filters import IsAdmin
 from bot.invoices import CANCELED, CONFIRMED, PENDING, InvoiceStore
 from bot.payments import (DEEP_LINK_PREFIX, admin_created_text, client_forward_text, invoice_card,
                           invoices_list_text, parse_invoice_args, pay_link, payment_for, settle)
@@ -27,12 +28,6 @@ class PayCb(CallbackData, prefix="pay"):
     code: str
 
 
-class IsAdmin(Filter):
-    async def __call__(self, message: Message, settings: Settings) -> bool:
-        user = message.from_user
-        return bool(settings.admin_id) and user is not None and user.id == settings.admin_id
-
-
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -41,7 +36,7 @@ def _payer(user: User) -> Payer:
     return Payer(telegram_id=user.id, name=f"@{user.username}" if user.username else user.full_name)
 
 
-def _pay_button(code: str) -> InlineKeyboardMarkup:
+def pay_button(code: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text="💳 Оплатить", callback_data=PayCb(action="go", code=code).pack()),
     ]])
@@ -91,7 +86,7 @@ async def open_invoice(message: Message, command: CommandObject, invoices: Invoi
         await message.answer("Счёт не найден. Возможно, ссылка скопирована не полностью. "
                              "Нажмите /start → «Написать мне», и я пришлю её заново.")
         return
-    markup = None if invoice.is_paid else _pay_button(invoice.code)
+    markup = None if invoice.is_paid else pay_button(invoice.code)
     await message.answer(invoice_card(invoice), reply_markup=markup)
 
 
@@ -145,7 +140,7 @@ async def check_pay(cb: CallbackQuery, callback_data: PayCb, bot: Bot, settings:
     elif status == CANCELED:
         await cb.answer("Платёж отменён. Можно попробовать снова.", show_alert=True)
         if isinstance(cb.message, Message):
-            await cb.message.edit_text(invoice_card(invoice), reply_markup=_pay_button(invoice.code))
+            await cb.message.edit_text(invoice_card(invoice), reply_markup=pay_button(invoice.code))
     else:
         await cb.answer("Оплата ещё не поступила. Если уже оплатили, подождите пару минут: "
                         "бот сам напишет, когда деньги придут.", show_alert=True)

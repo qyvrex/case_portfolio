@@ -32,4 +32,4 @@ async def on_nav(cb: CallbackQuery, callback_data: Nav, content: Content, state:
         await cb.answer("Не найдено", show_alert=True)
         return
     text = f"<b>{item.title}</b>\n\n{item.text}".strip()
-    await edit_screen(cb, content, text, item_menu(content, section, item.url, item.url_title))
+    await edit_screen(cb, content, text, item_menu(content, section, item.url, item.url_title, item.id))
