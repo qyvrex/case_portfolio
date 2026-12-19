@@ -8,6 +8,7 @@ from aiogram.enums import ParseMode
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import BotCommand, BotCommandScopeChat
 
+from bot import api
 from bot.config import Settings, load_settings
 from bot.content import Content, load_content
 from bot.handlers import ROUTERS
@@ -59,11 +60,16 @@ async def main() -> None:
     await setup_profile(bot, content, settings)
     await bot.delete_webhook(drop_pending_updates=True)
     watcher = asyncio.create_task(watch_payments(bot, invoices, platega, settings)) if platega else None
+    runner = None
+    if settings.api_port:
+        runner = await api.start(api.build_app(settings, content, bot), settings.api_host, settings.api_port)
     try:
         await dp.start_polling(bot)
     finally:
         if watcher:
             watcher.cancel()
+        if runner:
+            await runner.cleanup()
         invoices.close()
 
 

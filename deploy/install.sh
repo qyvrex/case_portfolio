@@ -35,6 +35,9 @@ if [ ! -f .env ]; then
   exit 1
 fi
 
+# Форма заказа на сайте: API бота на 127.0.0.1:8081, наружу его отдаёт Caddy барбер-бота (/portfolio/)
+grep -q '^API_PORT=' .env || echo 'API_PORT=8081' >> .env
+
 docker build -q -t "$NAME" .
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 # --network host: боту нужен только исходящий доступ к api.telegram.org.
@@ -47,3 +50,11 @@ docker run -d --name "$NAME" --restart unless-stopped --network host --env-file 
 sleep 3
 docker ps --filter "name=$NAME" --format "Контейнер {{.Names}}: {{.Status}}"
 echo "Логи: docker logs -f $NAME"
+API_PORT="$(grep '^API_PORT=' .env | tail -1 | cut -d= -f2)"
+if [ "$API_PORT" != "0" ]; then
+  if curl -fsS "http://127.0.0.1:$API_PORT/api/health" >/dev/null 2>&1; then
+    echo "API заказов работает на 127.0.0.1:$API_PORT"
+  else
+    echo "API заказов пока не отвечает: docker logs $NAME"
+  fi
+fi

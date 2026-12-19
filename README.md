@@ -39,6 +39,7 @@ bot/
     navigation.py  меню -> раздел -> элемент (строится из YAML)
     contact.py     «Написать мне» (FSM + пересылка админу)
     payments.py    /invoice, /invoices и оплата по ссылке t.me/<бот>?start=pay_<код>
+  api.py           HTTP API формы заказа на сайте (POST /api/order -> сообщение владельцу)
   invoices.py      счета и платежи в SQLite (data/invoices.db)
   platega.py       клиент Platega: создать платёж, узнать статус
   payments.py      логика счетов: разбор команды, тексты, «оплачено»
@@ -86,6 +87,18 @@ tests/             проверки без Telegram (pytest)
 («Настройки»). Без них бот работает как раньше, а `/invoice` предупреждает, что оплата не подключена.
 Валюта счетов: `PLATEGA_CURRENCY` (по умолчанию RUB). Страницы после оплаты: `PAY_SUCCESS_URL` и `PAY_FAIL_URL`.
 Счета лежат в `data/invoices.db`; на сервере это папка `/opt/portfolio-bot/data`, она переживает пересборку.
+
+## Заказы с сайта
+
+Форма «Оставьте заявку» на qyvrex.github.io отправляет `POST /api/order` с полями
+`name`, `contact`, `service` (id услуги из раздела «Услуги» или `other`) и `message`.
+Бот пересылает заявку владельцу (`ADMIN_ID`) сообщением «🌐 Заказ с сайта». Если Telegram недоступен,
+сайт честно говорит клиенту, что заявка не дошла, и предлагает написать в Telegram.
+
+API включается `API_PORT` в `.env` (install.sh ставит 8081) и слушает только 127.0.0.1.
+Наружу его отдаёт Caddy барбер-бота: `https://<IP-через-дефисы>.sslip.io:8443/portfolio/api/order`
+(см. `deploy/Caddyfile` в репозитории barber-bot). Защита: CORS только для `SITE_ORIGINS`,
+скрытое поле-ловушка, не больше 5 заявок в час с одного IP, тело до 8 КБ.
 
 ## Хостинг
 

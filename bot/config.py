@@ -26,6 +26,16 @@ class Settings(BaseSettings):
     pay_success_url: str = "https://qyvrex.github.io/pay/success/"
     pay_fail_url: str = "https://qyvrex.github.io/pay/fail/"
 
+    # Форма заказа на сайте: API слушает только 127.0.0.1, наружу его отдаёт Caddy. 0 = выключено.
+    api_port: int = 0
+    api_host: str = "127.0.0.1"
+    # С каких сайтов браузеру разрешено слать заявки (через запятую)
+    site_origins: str = "https://qyvrex.github.io"
+
+    @property
+    def origins(self) -> frozenset[str]:
+        return frozenset(o.strip().rstrip("/") for o in self.site_origins.split(",") if o.strip())
+
     @property
     def platega_enabled(self) -> bool:
         return bool(self.platega_merchant_id and self.platega_secret)
