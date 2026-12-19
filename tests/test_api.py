@@ -1,5 +1,6 @@
 """API формы заказа: настоящий aiohttp-сервер в памяти, вместо Telegram бот-заглушка."""
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -20,18 +21,37 @@ GOOD = {"name": "Анна", "contact": "@anna", "service": "leads",
 
 
 class FakeBot:
-    def __init__(self, fail: bool = False) -> None:
+    """Заглушка Telegram: первые fails попыток падают, gate позволяет «подвесить» отправку."""
+
+    def __init__(self, fails: int = 0, gate: asyncio.Event | None = None) -> None:
         self.sent: list[tuple[int, str]] = []
-        self.fail = fail
+        self.fails = fails
+        self.attempts = 0
+        self.gate = gate
 
     async def send_message(self, chat_id: int, text: str) -> None:
-        if self.fail:
+        self.attempts += 1
+        if self.gate:
+            await self.gate.wait()
+        if self.attempts <= self.fails:
             raise TelegramNetworkError(method=SendMessage(chat_id=chat_id, text=text), message="down")
         self.sent.append((chat_id, text))
 
 
+@pytest.fixture(autouse=True)
+def fast_retries(monkeypatch, tmp_path):
+    monkeypatch.setattr(api, "RETRY_DELAYS", (0, 0, 0))
+    monkeypatch.setattr(api, "SHUTDOWN_WAIT", 0.2)
+    monkeypatch.chdir(tmp_path)  # data_dir по умолчанию относительный: пишем во временную папку
+
+
 def settings(admin_id: int | None = ADMIN) -> Settings:
     return Settings(bot_token="1:x", admin_id=admin_id)  # type: ignore[arg-type]
+
+
+def undelivered() -> list[dict]:
+    path = Path("data") / api.UNDELIVERED_FILE
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
 
 
 def call(requests, bot: FakeBot | None = None, cfg: Settings | None = None):
@@ -52,7 +72,7 @@ def test_order_from_site_reaches_owner_escaped():
     bot = FakeBot()
     body = {**GOOD, "name": "<b>Анна</b>"}
     status, data = call(lambda c: post(c, body), bot)
-    assert status == 201 and data == {"ok": True, "data": {"status": "sent"}}
+    assert status == 202 and data == {"ok": True, "data": {"status": "accepted"}}
     [(chat, text)] = bot.sent
     assert chat == ADMIN
     assert "&lt;b&gt;Анна&lt;/b&gt;" in text and "@anna" in text
@@ -90,7 +110,7 @@ def test_invalid_fields_are_rejected_with_clear_message(change, error):
 def test_other_service_is_allowed():
     bot = FakeBot()
     status, _ = call(lambda c: post(c, {**GOOD, "service": "other"}), bot)
-    assert status == 201 and "Другое" in bot.sent[0][1]
+    assert status == 202 and "Другое" in bot.sent[0][1]
 
 
 def test_honeypot_and_garbage_body_are_rejected():
@@ -109,12 +129,44 @@ def test_too_many_orders_from_one_ip_are_limited():
     async def requests(client):
         return [(await post(client, GOOD))[0] for _ in range(api.ORDERS_PER_HOUR + 1)]
     statuses = call(requests)
-    assert statuses[:-1] == [201] * api.ORDERS_PER_HOUR and statuses[-1] == 429
+    assert statuses[:-1] == [202] * api.ORDERS_PER_HOUR and statuses[-1] == 429
 
 
-def test_telegram_failure_tells_client_order_was_not_sent():
-    status, data = call(lambda c: post(c, GOOD), FakeBot(fail=True))
-    assert status == 502 and "Telegram" in data["error"]
+def test_client_gets_answer_without_waiting_for_telegram():
+    bot = FakeBot(gate=asyncio.Event())
+
+    async def requests(client):
+        status, _ = await asyncio.wait_for(post(client, GOOD), timeout=1)  # Telegram «завис», а ответ уже есть
+        sent_before = list(bot.sent)
+        bot.gate.set()
+        await asyncio.sleep(0.05)
+        return status, sent_before
+    status, sent_before = call(requests, bot)
+    assert status == 202 and sent_before == []
+    assert len(bot.sent) == 1
+
+
+def test_telegram_failure_is_retried():
+    bot = FakeBot(fails=2)
+    status, _ = call(lambda c: post(c, GOOD), bot)
+    assert status == 202 and bot.attempts == 3 and len(bot.sent) == 1
+    assert undelivered() == []
+
+
+def test_order_is_saved_when_telegram_stays_down():
+    bot = FakeBot(fails=99)
+    status, _ = call(lambda c: post(c, GOOD), bot)
+    assert status == 202 and bot.attempts == 1 + len(api.RETRY_DELAYS) and bot.sent == []
+    [saved] = undelivered()
+    assert saved["name"] == "Анна" and saved["contact"] == "@anna"
+    assert "Бот для заявок и записи" in saved["service"] and saved["saved_at"]
+
+
+def test_order_is_saved_when_bot_stops_mid_delivery():
+    bot = FakeBot(gate=asyncio.Event())  # Telegram так и не ответит до остановки
+    status, _ = call(lambda c: post(c, GOOD), bot)
+    assert status == 202 and bot.sent == []
+    assert [o["name"] for o in undelivered()] == ["Анна"]
 
 
 def test_without_admin_form_reports_unavailable():

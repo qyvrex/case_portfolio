@@ -3,19 +3,25 @@
 GET  /api/health  — проверка, что API живо
 POST /api/order   — заявка: {name, contact, service, message}; приходит владельцу (ADMIN_ID) в Telegram
 
+Клиенту отвечаем сразу, а в Telegram пересылаем в фоне с повторами: запрос к Telegram с сервера
+бывает долгим, и человек не должен ждать его на сайте. Если все попытки не удались, заявка
+сохраняется в data/undelivered_orders.jsonl, чтобы не потеряться.
+
 Слушает только 127.0.0.1. Наружу по HTTPS его отдаёт Caddy на сервере
 (путь /portfolio/ на том же домене, что и API барбер-бота).
 """
+import asyncio
 import html
 import ipaddress
 import json
 import logging
 import time
 from collections import defaultdict, deque
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from pathlib import Path
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramAPIError
 from aiohttp import web
 
 from bot.config import Settings
@@ -27,11 +33,15 @@ MAX_BODY = 8 * 1024
 ORDERS_PER_HOUR = 5        # с одного IP: защита от спама заявками
 OTHER_SERVICE = "other"
 LIMITS = {"name": (2, 60), "contact": (3, 100), "message": (10, 2000)}
+RETRY_DELAYS = (3, 15, 60)  # паузы между попытками переслать заявку в Telegram, секунды
+SHUTDOWN_WAIT = 5           # сколько ждать незавершённые пересылки при остановке бота
+UNDELIVERED_FILE = "undelivered_orders.jsonl"
 
 SETTINGS_KEY = web.AppKey("settings", Settings)
 CONTENT_KEY = web.AppKey("content", Content)
 BOT_KEY = web.AppKey("bot", Bot)
 LIMITER_KEY = web.AppKey("limiter", object)
+DELIVERIES_KEY = web.AppKey("deliveries", set)
 
 
 class BadOrder(ValueError):
@@ -179,20 +189,58 @@ async def order(request: web.Request) -> web.Response:
     if not admin_id:
         log.error("Заявка с сайта не доставлена: ADMIN_ID не задан")
         return fail("Форма временно не работает. Напишите мне в Telegram.", 503)
+    task = asyncio.create_task(deliver(app, admin_id, parsed))
+    deliveries = app[DELIVERIES_KEY]
+    deliveries.add(task)
+    task.add_done_callback(deliveries.discard)
+    log.info("Заявка с сайта принята: %s", parsed.service)
+    return ok({"status": "accepted"}, status=202)
+
+
+async def deliver(app: web.Application, admin_id: int, order: Order) -> None:
+    """Пересылает заявку владельцу. Не вышло за все попытки или бот останавливается: сохраняем в файл."""
     try:
-        await app[BOT_KEY].send_message(admin_id, admin_text(parsed))
-    except TelegramAPIError:
-        # заявку негде сохранить, поэтому честно говорим клиенту, что она не дошла
-        log.exception("Не удалось переслать заявку с сайта владельцу")
-        return fail("Не получилось отправить заявку. Напишите мне в Telegram.", 502)
-    log.info("Заявка с сайта: %s", parsed.service)
-    return ok({"status": "sent"}, status=201)
+        for attempt, delay in enumerate((0, *RETRY_DELAYS), start=1):
+            await asyncio.sleep(delay)
+            try:
+                await app[BOT_KEY].send_message(admin_id, admin_text(order))
+                return
+            except Exception:  # noqa: BLE001 — в фоне любая ошибка значит «пока не доставлено»
+                log.warning("Заявка с сайта: попытка %d переслать в Telegram не удалась", attempt, exc_info=True)
+    except asyncio.CancelledError:
+        save_undelivered(app[SETTINGS_KEY].data_dir, order)
+        raise
+    log.error("Заявка с сайта не доставлена в Telegram, сохранена в %s", UNDELIVERED_FILE)
+    save_undelivered(app[SETTINGS_KEY].data_dir, order)
+
+
+def save_undelivered(data_dir: Path, order: Order) -> None:
+    record = {"saved_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **asdict(order)}
+    try:
+        data_dir.mkdir(parents=True, exist_ok=True)
+        with (data_dir / UNDELIVERED_FILE).open("a", encoding="utf-8") as file:
+            file.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        log.exception("Не удалось сохранить недоставленную заявку: %s", record)
+
+
+async def finish_deliveries(app: web.Application) -> None:
+    """При остановке даём пересылкам немного времени, остальные отменяем (они сохранят заявку в файл)."""
+    pending = set(app[DELIVERIES_KEY])
+    if not pending:
+        return
+    _, still_running = await asyncio.wait(pending, timeout=SHUTDOWN_WAIT)
+    for task in still_running:
+        task.cancel()
+    await asyncio.gather(*still_running, return_exceptions=True)
 
 
 def build_app(settings: Settings, content: Content, bot: Bot) -> web.Application:
     app = web.Application(client_max_size=MAX_BODY, middlewares=[cors])
     app[SETTINGS_KEY], app[CONTENT_KEY], app[BOT_KEY] = settings, content, bot
     app[LIMITER_KEY] = RateLimiter(ORDERS_PER_HOUR, 3600)
+    app[DELIVERIES_KEY] = set()
+    app.on_cleanup.append(finish_deliveries)
     app.router.add_get("/api/health", health)
     app.router.add_post("/api/order", order)
     app.router.add_route("OPTIONS", "/api/{tail:.*}", health)  # ответ на preflight собирает middleware
